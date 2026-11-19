@@ -15,12 +15,13 @@ program gllImageTests;
 {$R *.res}
 
 uses
+  // FastMM5 FIRST, as the memory manager the per-test leak check measures ( GllDUnitX.SuiteRunner )
+  FastMM5,
   System.SysUtils,
   Vcl.Themes,
   Vcl.Styles,
-  DUnitX.Loggers.Console,
-  DUnitX.Loggers.Xml.NUnit,
   DUnitX.TestFramework,
+  GllDUnitX.SuiteRunner,
   gllImage.Consts in '..\Source\gllImage.Consts.pas',
   gllImage.Utils in '..\Source\gllImage.Utils.pas',
   gllImage.DragDrop in '..\Source\gllImage.DragDrop.pas',
@@ -29,11 +30,6 @@ uses
   TestGllImage in 'TestGllImage.pas',
   gllImage.Skia in '..\Source\gllImage.Skia.pas',
   TestGllImageSkia in 'TestGllImageSkia.pas';
-
-var
-  intfRunner: ITestRunner;
-  intfResults: IRunResults;
-  sXmlFile: string;
 
 begin
 
@@ -49,36 +45,28 @@ begin
   TStyleManager.UseParentPaintBuffers := True;
 
   try
-    TDUnitX.CheckCommandLine;
-    intfRunner         := TDUnitX.CreateRunner;
-    intfRunner.UseRTTI := True;
-    // A test that asserts nothing fails, and string comparisons are case-sensitive unless a test asks otherwise.
-    intfRunner.FailsOnNoAsserts := True;
-    Assert.IgnoreCaseDefault    := False;
-    intfRunner.AddLogger( TDUnitXConsoleLogger.Create( True ) );
-
-    // Results go to <exe name>-results.xml unless --xmloutput names another file.
-    sXmlFile := TDUnitX.Options.XMLOutputFile;
-
-    if ( sXmlFile = '' ) or SameText( ExtractFileName( sXmlFile ), 'dunitx-results.xml' ) then
-      sXmlFile := ChangeFileExt( ParamStr( 0 ), '' ) + '-results.xml';
-
-    intfRunner.AddLogger( TDUnitXXMLNUnitFileLogger.Create( sXmlFile ) );
-    intfResults := intfRunner.Execute;
-
+    // A test that asserts nothing fails ( the default ), and string comparisons are case-sensitive unless a test asks
+    // otherwise.
+    Assert.IgnoreCaseDefault := False;
+    // Every test is checked for memory leaks by GllDUnitX.SuiteRunner: DUnitX's command line ( an unknown option
+    // exits 251 ), a warm-up pass, the measured pass under FastMM5 with the console and NUnit XML loggers ( the XML
+    // path given as the unnamed argument, as test_run does, or by --xmlfile, when it carries a folder; otherwise
+    // <exe name>-results.xml beside the exe ), then a re-run of each flagged test; only a leak that repeats counts.
+    // Exit code: 0 all passed; n = failures + errors ( warm-up failures and
+    // confirmed leaks included ), clamped to 249; 250 no tests found; 251 the runner raised.
+    RunGllSuite( TGllSuiteOptions.Defaults );
+    {$IFNDEF CI}
     if ( TDUnitX.Options.ExitBehavior = TDUnitXExitBehavior.Pause ) then
     begin
       Write( 'Done, press Enter to continue.' );
       Readln;
     end;
-
-    if ( not intfResults.AllPassed ) then ExitCode := EXIT_ERRORS;
+    {$ENDIF}
   except
     on E: Exception do
     begin
-      Writeln( E.ClassName, ': ', E.Message );
-      ExitCode := EXIT_ERRORS;
+      Writeln( 'Runner error  : ', E.ClassName, ': ', E.Message );
+      ExitCode := 251;
     end;
   end;
-
 end.

@@ -18,7 +18,7 @@ Building, deploying, and the things that look wrong and are not.  For how to use
 | `Source\gllImage.Skia.pas` | The optional Skia renderer for `RenderMode = rmSkia` (`TgllSkiaImageRenderer`); registers itself when linked |
 | `Source\gllImage.Register.pas` + `.dcr` | Palette registration and icons (design-time only) |
 | `Packages\gllImageR` / `gllImageSkiaR` / `gllImageD` | Runtime, optional Skia renderer, and design-time packages; `gllImage.groupproj` builds all three, the tests and the demo |
-| `Tests\gllImageTests` | DUnitX suite (console runner; results in `gllImageTests-results.xml`) |
+| `Tests\gllImageTests` | DUnitX suite (console runner, every test checked for memory leaks under FastMM5; results in `gllImageTests-results.xml`) |
 | `Demo\gllImageDemo` | Both controls side by side, with `Sample-Landscape.jxl` (lossy) and `Sample-Portrait.jxl` (lossless) |
 
 ## 2. Building

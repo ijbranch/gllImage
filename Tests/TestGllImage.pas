@@ -749,6 +749,8 @@ procedure TTestImageView.TearDown;
 begin
 
   FreeAndNil( FView );
+  // The names a drop handler kept are released here, not by the next drop, so the leak check sees each test balanced
+  FDropped := nil;
 
 end;
 
@@ -1604,6 +1606,8 @@ procedure TTestDragDrop.TearDown;
 begin
 
   DeleteDropFolder( FFolder );
+  // The path Setup built is released here, not by the next Setup, so the leak check sees each test balanced
+  FFolder := '';
 
   if FOle then
     OleUninitialize;
