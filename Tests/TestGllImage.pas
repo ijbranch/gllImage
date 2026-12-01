@@ -134,6 +134,10 @@ type
     [Test] procedure CanAcceptDrop_FollowsReadOnlyAndEnable;
     /// <summary>Proves an OLE drop with no OnFilesDropped handler loads the first file, as WM_DROPFILES does.</summary>
     [Test] procedure DroppedFiles_NoHandler_LoadsFirst;
+    /// <summary>Proves the OLE drop registration is revoked when the viewer's window goes with its parent form's (the
+    ///   viewer never sees DestroyWnd then): left registered, OLE keeps the drop target and its callbacks for ever.
+    ///   </summary>
+    [Test] procedure DropRegistration_RevokedWhenParentFormFreed;
     /// <summary>Proves a dragged-out PNG is written as a PNG under DragOutFileName, the extension given replaced by
     ///   the picture's own.</summary>
     [Test] procedure DragOut_Png_KeepsFormatUnderGivenName;
@@ -230,6 +234,47 @@ uses
   Vcl.Imaging.pngimage,
   gllImage.Consts, gllImage.DragDrop,
   MidasLib;
+
+const
+  /// <summary>The window property RegisterDragDrop sets on the window it registers, and RevokeDragDrop removes.
+  ///   </summary>
+  OLE_DROP_TARGET_PROP = 'OleDropTargetInterface';
+
+type
+  /// <summary>What a window's WM_NCDESTROY found, recorded by RecordDropRegistration.</summary>
+  TNcDestroySeen = record
+    /// <summary>The window procedure RecordDropRegistration replaced, and passes every message on to.</summary>
+    PriorProc : Pointer;
+    /// <summary>True once WM_NCDESTROY reached the window.</summary>
+    Seen : Boolean;
+    /// <summary>True when the window was still registered as an OLE drop target at WM_NCDESTROY.</summary>
+    Registered : Boolean;
+  end;
+
+var
+  /// <summary>The record RecordDropRegistration writes into; one window at a time is watched.</summary>
+  GNcDestroySeen : TNcDestroySeen;
+
+/// <summary>Window procedure put in front of a window's own: on WM_NCDESTROY, the window's last message, records
+///   whether the window is still registered as an OLE drop target.  Every message goes on to the prior procedure.
+///   </summary>
+/// <param name="AWnd">The watched window.</param>
+/// <param name="AMsg">The message.</param>
+/// <param name="AWParam">The message's WPARAM.</param>
+/// <param name="ALParam">The message's LPARAM.</param>
+/// <returns>The prior window procedure's result.</returns>
+function RecordDropRegistration( AWnd : HWND; AMsg : UINT; AWParam : WPARAM; ALParam : LPARAM ) : LRESULT; stdcall;
+begin
+
+  if AMsg = WM_NCDESTROY then
+  begin
+    GNcDestroySeen.Seen       := True;
+    GNcDestroySeen.Registered := GetProp( AWnd, OLE_DROP_TARGET_PROP ) <> 0;
+  end;
+
+  Result := CallWindowProc( GNcDestroySeen.PriorProc, AWnd, AMsg, AWParam, ALParam );
+
+end;
 
 type
   /// <summary>A loader stub that only reports the extensions it was created with.</summary>
@@ -1133,6 +1178,31 @@ begin
   finally
     TFile.Delete( lFile );
   end;
+
+end;
+
+procedure TTestImageView.DropRegistration_RevokedWhenParentFormFreed;
+begin
+
+  GNcDestroySeen := Default( TNcDestroySeen );
+  var lForm      := TForm.CreateNew( nil );
+
+  try
+    var lView := TgllImageView.Create( lForm );
+
+    lView.Parent := lForm;
+    lView.HandleNeeded;
+
+    Assert.IsTrue( GetProp( lView.Handle, OLE_DROP_TARGET_PROP ) <> 0, 'The viewer registers as an OLE drop target' );
+    GNcDestroySeen.PriorProc := Pointer( SetWindowLongPtr( lView.Handle, GWLP_WNDPROC,
+      LONG_PTR( @RecordDropRegistration ) ) );
+    Assert.IsNotNull( GNcDestroySeen.PriorProc, 'The viewer window must take the recording procedure' );
+  finally
+    lForm.Free;
+  end;
+
+  Assert.IsTrue( GNcDestroySeen.Seen, 'The viewer window must have been destroyed with the form' );
+  Assert.IsFalse( GNcDestroySeen.Registered, 'The drop registration must be revoked before the viewer window goes' );
 
 end;
 

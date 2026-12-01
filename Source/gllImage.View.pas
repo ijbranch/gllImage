@@ -490,6 +490,11 @@ type
     /// <summary>Clamps the pan offset and repaints after a resize.</summary>
     /// <param name="Message">The window message.</param>
     procedure WMSize( var Message : TMessage ); message WM_SIZE;
+    /// <summary>Revokes the drop registration while the window still exists, however it is being destroyed: by
+    ///   DestroyHandle, or by Windows with its parent's window ( a freed form ), when DestroyWnd is never called.
+    ///   </summary>
+    /// <param name="Message">The window message.</param>
+    procedure WMDestroy( var Message : TWMDestroy ); message WM_DESTROY;
     /// <summary>Handles WM_CLEAR.</summary>
     /// <param name="Message">The window message.</param>
     procedure WMClear( var Message : TMessage ); message WM_CLEAR;
@@ -522,8 +527,6 @@ type
     procedure CreateParams( var Params : TCreateParams ); override;
     /// <summary>Registers the window for drag and drop after it is created.</summary>
     procedure CreateWnd; override;
-    /// <summary>Revokes drag and drop before the window is destroyed.</summary>
-    procedure DestroyWnd; override;
     /// <summary>Creates the built-in context menu after streaming, outside the designer.</summary>
     procedure Loaded; override;
     /// <summary>Returns the picture's palette for the VCL to realise.</summary>
@@ -1248,7 +1251,7 @@ end;
 destructor TgllCustomImageView.Destroy;
 begin
 
-  // GITLAK 2026-10-19: the OLE registration goes before OLE is uninitialised; DestroyWnd, later, finds none.
+  // GITLAK 2026-10-19: the OLE registration goes before OLE is uninitialised; WM_DESTROY, later, finds none.
   if HandleAllocated then
     RevokeDropTarget;
 
@@ -2236,13 +2239,15 @@ begin
 
 end;
 
-procedure TgllCustomImageView.DestroyWnd;
+procedure TgllCustomImageView.WMDestroy( var Message : TWMDestroy );
 begin
 
-  if HandleAllocated then
-    RevokeDropTarget;
+  // GITLAK 2026-12-01: revoked here, not in DestroyWnd.  When the parent form is freed, Windows destroys this window
+  // with the form's and the VCL never calls DestroyWnd; left registered, OLE keeps the drop target ( and the view's
+  // callbacks it holds ) alive for ever.
+  RevokeDropTarget;
 
-  inherited DestroyWnd;
+  inherited;
 
 end;
 
